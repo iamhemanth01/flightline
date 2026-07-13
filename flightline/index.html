@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Flightline — Travel Companion</title>
+<meta name="theme-color" content="#12161B">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --tarmac:#12161B;
+    --tarmac-2:#1B2129;
+    --tarmac-3:#232B35;
+    --paper:#F6F2E7;
+    --ink:#1F2430;
+    --muted:#8A93A6;
+    --muted-2:#5B6270;
+    --amber:#F2C14E;
+    --before:#F2C14E;
+    --during:#4FB0C6;
+    --after:#B98BD1;
+    --line: rgba(246,242,231,.09);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--tarmac);
+    color:var(--paper);
+    font-family:'Inter',sans-serif;
+    min-height:100vh;
+    display:flex;
+    justify-content:center;
+  }
+  .app{width:100%;max-width:460px;min-height:100vh;padding-bottom:100px;position:relative;}
+  .view{display:none;}
+  .view.active{display:block;}
+  .mono{font-family:'IBM Plex Mono',monospace;}
+
+  /* trip switcher */
+  .trip-tabs{
+    display:flex; gap:8px; overflow-x:auto;
+    padding:18px 18px 0; scrollbar-width:none;
+  }
+  .trip-tabs::-webkit-scrollbar{display:none;}
+  .trip-chip{
+    flex:0 0 auto;
+    padding:7px 13px;
+    border-radius:20px;
+    border:1px solid var(--line);
+    background:var(--tarmac-2);
+    color:var(--muted);
+    font-size:12px;
+    font-family:'IBM Plex Mono',monospace;
+    text-transform:uppercase;
+    letter-spacing:.04em;
+    cursor:pointer;
+    white-space:nowrap;
+  }
+  .trip-chip.active{background:var(--amber);color:var(--tarmac);border-color:var(--amber);font-weight:600;}
+  .trip-chip.add{color:var(--amber);border-color:rgba(242,193,78,.4);}
+
+  /* departure board */
+  .board{margin:16px 18px 0; padding:20px; background:var(--tarmac-2); border-radius:10px; border:1px solid var(--line);}
+  .board-row{display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:14px;}
+  .flap-word{display:flex; gap:3px; flex-wrap:wrap;}
+  .flap{
+    background:#0B0E12;
+    color:var(--amber);
+    font-family:'IBM Plex Mono',monospace;
+    font-weight:700;
+    font-size:20px;
+    padding:4px 5px;
+    border-radius:3px;
+    border-bottom:2px solid rgba(0,0,0,.6);
+    min-width:14px;
+    text-align:center;
+    line-height:1.1;
+  }
+  .board-sub{display:flex; justify-content:space-between; font-size:11px; color:var(--muted); font-family:'IBM Plex Mono',monospace; letter-spacing:.06em; text-transform:uppercase;}
+  .countdown{
+    text-align:right;
+  }
+  .countdown .num{font-family:'IBM Plex Mono',monospace; font-size:26px; font-weight:700; color:var(--amber);}
+  .countdown .lbl{font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em;}
+  .progress-track{height:4px; background:var(--tarmac-3); border-radius:2px; margin-top:14px; overflow:hidden;}
+  .progress-fill{height:100%; background:var(--amber); border-radius:2px; transition:width .3s;}
+
+  /* empty state */
+  .empty{text-align:center; padding:70px 30px 30px; color:var(--muted);}
+  .empty svg{width:40px;height:40px;color:var(--amber);opacity:.85;margin-bottom:14px;}
+  .empty h3{font-family:'IBM Plex Mono',monospace; font-size:16px; color:var(--paper); margin:0 0 8px; text-transform:uppercase; letter-spacing:.04em;}
+  .empty p{font-size:13px; line-height:1.5; margin:0;}
+
+  /* phase tabs */
+  .phase-tabs{display:flex; margin:20px 18px 0; border-bottom:1px solid var(--line); position:relative;}
+  .phase-tab{
+    flex:1; text-align:center; padding:10px 4px 14px;
+    font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:.06em;
+    text-transform:uppercase; color:var(--muted-2); cursor:pointer; position:relative;
+  }
+  .phase-tab .count{display:block; font-size:10px; margin-top:2px; color:var(--muted-2);}
+  .phase-tab.active{color:var(--paper);}
+  .phase-tab .runway{
+    position:absolute; bottom:-1px; left:10%; right:10%; height:3px;
+    background-image:repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 11px);
+    opacity:0; border-radius:2px;
+  }
+  .phase-tab.active .runway{opacity:1;}
+  .phase-tab[data-phase="before"].active{color:var(--before);}
+  .phase-tab[data-phase="during"].active{color:var(--during);}
+  .phase-tab[data-phase="after"].active{color:var(--after);}
+  .phase-tab[data-phase="packing"].active{color:#83C77B;}
+
+  /* checklist */
+  .list{padding:16px 18px 0;}
+  .item{
+    display:flex; gap:12px; align-items:flex-start;
+    background:var(--tarmac-2);
+    border-radius:8px;
+    padding:13px 14px;
+    margin-bottom:9px;
+    border-left:3px solid var(--muted-2);
+    cursor:pointer;
+  }
+  .item[data-phase="before"]{border-left-color:var(--before);}
+  .item[data-phase="during"]{border-left-color:var(--during);}
+  .item[data-phase="after"]{border-left-color:var(--after);}
+  .item[data-phase="packing"]{border-left-color:#83C77B;}
+  .checkbox{
+    width:20px;height:20px;border-radius:50%;
+    border:1.5px solid var(--muted-2);
+    flex:0 0 auto; margin-top:1px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .item.done .checkbox{background:var(--amber); border-color:var(--amber);}
+  .checkbox svg{width:12px;height:12px;opacity:0;color:var(--tarmac);}
+  .item.done .checkbox svg{opacity:1;}
+  .item-title{font-size:14px; font-weight:500; color:var(--paper); line-height:1.4;}
+  .item.done .item-title{color:var(--muted-2); text-decoration:line-through;}
+  .item-note{font-size:12px; color:var(--muted); margin-top:3px; line-height:1.45;}
+  .item.done .item-note{opacity:.5;}
+  .item-del{margin-left:auto; background:none;border:none;color:var(--muted-2);font-size:16px;padding:2px 4px;cursor:pointer;flex:0 0 auto;}
+
+  .add-item-row{display:flex; gap:8px; margin-top:4px; margin-bottom:24px;}
+  .add-item-row input{
+    flex:1; background:var(--tarmac-2); border:1px solid var(--line); border-radius:8px;
+    padding:11px 12px; color:var(--paper); font-family:'Inter'; font-size:13px;
+  }
+  .add-item-row input::placeholder{color:var(--muted-2);}
+  .add-item-row button{
+    background:var(--tarmac-3); border:1px solid var(--line); color:var(--amber);
+    border-radius:8px; padding:0 16px; font-size:20px; cursor:pointer;
+  }
+
+  /* FAB */
+  .fab{
+    position:fixed; bottom:88px; right:20px;
+    width:56px;height:56px;border-radius:50%;
+    background:var(--amber); color:var(--tarmac); border:none;
+    font-size:26px; display:flex;align-items:center;justify-content:center;
+    box-shadow:0 10px 24px -6px rgba(242,193,78,.5); cursor:pointer; z-index:20;
+  }
+  @media (min-width:461px){ .fab{ right: calc(50% - 210px); } }
+
+  /* sheet */
+  .overlay{position:fixed; inset:0; background:rgba(9,11,14,.72); z-index:30; display:none; justify-content:center;}
+  .overlay.open{display:flex;}
+  .sheet{
+    align-self:flex-end; width:100%; max-width:460px;
+    background:var(--tarmac-2); border-radius:18px 18px 0 0;
+    max-height:90vh; overflow-y:auto; padding:20px 20px calc(24px + env(safe-area-inset-bottom));
+    border-top:1px solid var(--line);
+  }
+  .sheet-handle{width:38px;height:4px;border-radius:2px;background:var(--tarmac-3); margin:0 auto 16px;}
+  .sheet h2{font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:17px; margin:0 0 18px; text-transform:uppercase; letter-spacing:.03em;}
+  label.field{display:block; margin-bottom:14px;}
+  .field-label{font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); display:block; margin-bottom:6px; font-family:'IBM Plex Mono',monospace;}
+  input[type=text], input[type=date], input[type=number]{
+    width:100%; border:1px solid var(--line); background:var(--tarmac-3);
+    border-radius:8px; padding:11px 12px; font-family:'Inter'; font-size:14px; color:var(--paper);
+  }
+  input:focus{outline:2px solid var(--amber); outline-offset:1px;}
+  .row2{display:flex; gap:10px;}
+  .row2 > label{flex:1;}
+  .chips{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;}
+  .chip{
+    padding:8px 13px; border-radius:20px; border:1.5px solid var(--line);
+    background:transparent; color:var(--muted); font-size:12.5px; cursor:pointer;
+  }
+  .chip.active{background:var(--amber); border-color:var(--amber); color:var(--tarmac); font-weight:600;}
+  .toggle-row{display:flex; align-items:center; justify-content:space-between; padding:10px 0; border-bottom:1px solid var(--line); margin-bottom:6px;}
+  .toggle-row span{font-size:13.5px;}
+  .switch{width:42px;height:24px;border-radius:14px;background:var(--tarmac-3); position:relative; cursor:pointer; border:1px solid var(--line);}
+  .switch::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--muted); transition:.2s;}
+  .switch.on{background:rgba(242,193,78,.25); border-color:var(--amber);}
+  .switch.on::after{background:var(--amber); transform:translateX(18px);}
+  .stepper{display:flex; align-items:center; gap:14px;}
+  .stepper button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line); background:var(--tarmac-3); color:var(--paper); font-size:18px; cursor:pointer;}
+  .stepper .val{font-family:'IBM Plex Mono',monospace; font-size:16px; min-width:20px; text-align:center;}
+  .sheet-actions{display:flex; gap:10px; margin-top:8px;}
+  .btn{flex:1; padding:13px; border-radius:9px; border:none; font-weight:600; font-size:14px; cursor:pointer; font-family:'Inter';}
+  .btn-cancel{background:transparent; color:var(--muted); border:1.5px solid var(--line);}
+  .btn-save{background:var(--amber); color:var(--tarmac);}
+  .error-msg{font-size:12px; color:#E8846B; margin:-6px 0 12px; display:none;}
+
+  /* navigation and trips */
+  .bottom-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:460px;height:74px;background:rgba(18,22,27,.96);border-top:1px solid var(--line);display:flex;z-index:18;padding-bottom:env(safe-area-inset-bottom);}
+  .nav-btn{flex:1;border:0;background:transparent;color:var(--muted-2);font:11px 'IBM Plex Mono',monospace;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;display:flex;flex-direction:column;gap:5px;align-items:center;justify-content:center;}
+  .nav-icon{font-size:20px;line-height:1;}
+  .nav-btn.active{color:var(--amber);}
+  .page-heading{padding:25px 18px 5px;}
+  .page-heading h1{font:600 22px 'IBM Plex Mono',monospace;letter-spacing:.02em;text-transform:uppercase;margin:0;}
+  .page-heading p{font-size:13px;color:var(--muted);margin:7px 0 14px;}
+  .trip-section{margin:12px 18px 22px;}
+  .section-title{color:var(--muted);font:11px 'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.09em;margin:0 0 9px;}
+  .trip-card{display:flex;align-items:center;gap:12px;background:var(--tarmac-2);border:1px solid var(--line);border-radius:9px;padding:13px;margin-bottom:8px;cursor:pointer;}
+  .trip-date{width:48px;min-height:48px;border-radius:7px;background:var(--tarmac-3);display:flex;flex-direction:column;justify-content:center;align-items:center;color:var(--amber);font:700 12px 'IBM Plex Mono',monospace;text-transform:uppercase;}
+  .trip-date small{font:10px 'Inter',sans-serif;color:var(--muted);margin-top:2px;}
+  .trip-card-info{min-width:0;flex:1;}.trip-card-title{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}.trip-card-meta{font-size:12px;color:var(--muted);margin-top:4px;}.trip-status{font:10px 'IBM Plex Mono',monospace;text-transform:uppercase;color:var(--during);}.trip-status.past{color:var(--after);}.trip-status.upcoming{color:var(--amber);}
+  .empty-section{border:1px dashed var(--line);border-radius:9px;padding:16px;color:var(--muted);font-size:13px;text-align:center;}
+  .profile-card{margin:16px 18px;background:var(--tarmac-2);border:1px solid var(--line);border-radius:10px;padding:18px;}.profile-avatar{width:52px;height:52px;border-radius:50%;background:var(--amber);color:var(--tarmac);font:700 21px 'IBM Plex Mono',monospace;display:flex;align-items:center;justify-content:center;margin-bottom:13px;}.profile-name{font-size:17px;font-weight:600;margin:0 0 4px;}.profile-note{font-size:12px;color:var(--muted);margin:0;}.profile-stat-row{display:flex;border-top:1px solid var(--line);margin-top:18px;padding-top:14px;gap:14px;}.profile-stat{flex:1;}.profile-stat strong{display:block;color:var(--amber);font:700 20px 'IBM Plex Mono',monospace;}.profile-stat span{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em;}.setting-row{margin:0 18px;border-bottom:1px solid var(--line);padding:15px 0;display:flex;justify-content:space-between;align-items:center;font-size:14px;}.setting-row small{display:block;color:var(--muted);font-size:12px;margin-top:3px;}.link-btn{color:var(--amber);border:0;background:none;font:500 13px 'Inter',sans-serif;cursor:pointer;padding:4px;}
+
+  /* trip toolkit */
+  .tool-hero{margin:16px 18px;padding:17px;background:linear-gradient(135deg,#27313b,#1b2129);border:1px solid var(--line);border-radius:10px;}.tool-hero strong{font:600 15px 'IBM Plex Mono',monospace;color:var(--amber);}.tool-hero p{font-size:12px;color:var(--muted);margin:7px 0 0;line-height:1.45;}
+  .tool-card{margin:0 18px 14px;padding:15px;background:var(--tarmac-2);border:1px solid var(--line);border-radius:10px;}.tool-card h2{font:600 14px 'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px;}.tool-card>p,.tool-muted{font-size:12px;color:var(--muted);line-height:1.45;margin:0 0 12px;}.tool-actions{display:flex;flex-wrap:wrap;gap:8px;}.tool-btn{border:1px solid rgba(242,193,78,.45);border-radius:7px;background:transparent;color:var(--amber);font:500 12px 'Inter',sans-serif;padding:8px 10px;cursor:pointer;}.tool-btn.soft{color:var(--paper);border-color:var(--line);}.tool-list{margin-top:10px;border-top:1px solid var(--line);}.tool-row{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;display:flex;gap:8px;justify-content:space-between;align-items:center;}.tool-row:last-child{border-bottom:0;}.tool-row small{display:block;color:var(--muted);font-size:11px;margin-top:3px;}.danger{color:#ef9a85;}.alert-card{border-left:3px solid #e8846b;}.budget-amount{font:700 23px 'IBM Plex Mono',monospace;color:var(--amber);}.reminder-pill{font:10px 'IBM Plex Mono',monospace;color:var(--during);text-transform:uppercase;}.item-meta{display:flex;gap:6px;align-items:center;margin-top:6px;}.task-tag{font:10px 'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.04em;padding:3px 5px;border-radius:4px;background:var(--tarmac-3);color:var(--muted);}.task-tag.high{color:#ef9a85;}.packing-actions{margin:0 18px 3px;display:flex;justify-content:flex-end;}
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="view active" id="homeView">
+    <div class="trip-tabs" id="tripTabs"></div>
+    <div id="boardWrap"></div>
+    <div id="phaseWrap"></div>
+    <div class="list" id="list"></div>
+  </main>
+  <main class="view" id="tripsView"></main>
+  <main class="view" id="toolsView"></main>
+  <main class="view" id="profileView"></main>
+</div>
+
+<button class="fab" id="fabBtn" aria-label="Add a trip">+</button>
+<nav class="bottom-nav" aria-label="Main navigation">
+  <button class="nav-btn active" data-view="home"><span class="nav-icon">⌂</span>Home</button>
+  <button class="nav-btn" data-view="trips"><span class="nav-icon">✈</span>Trips</button>
+  <button class="nav-btn" data-view="tools"><span class="nav-icon">☰</span>Details</button>
+  <button class="nav-btn" data-view="profile"><span class="nav-icon">◉</span>Profile</button>
+</nav>
+
+<div class="overlay" id="overlay">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <h2>New trip</h2>
+
+    <label class="field">
+      <span class="field-label">Destination</span>
+      <input type="text" id="fDest" placeholder="e.g. Tokyo, Japan" maxlength="60">
+    </label>
+
+    <div class="row2">
+      <label class="field">
+        <span class="field-label">Departs</span>
+        <input type="date" id="fStart">
+      </label>
+      <label class="field">
+        <span class="field-label">Returns</span>
+        <input type="date" id="fEnd">
+      </label>
+    </div>
+
+    <label class="field">
+      <span class="field-label">Purpose</span>
+      <div class="chips" id="purposeChips"></div>
+    </label>
+
+    <div class="toggle-row">
+      <span>International trip</span>
+      <div class="switch on" id="toggleIntl"></div>
+    </div>
+    <div class="toggle-row">
+      <span>Traveling with kids</span>
+      <div class="switch" id="toggleKids"></div>
+    </div>
+    <div class="toggle-row" style="border-bottom:none;">
+      <span>Number of travelers</span>
+      <div class="stepper">
+        <button type="button" id="stepDown">−</button>
+        <span class="val mono" id="travelerCount">1</span>
+        <button type="button" id="stepUp">+</button>
+      </div>
+    </div>
+
+    <p class="error-msg" id="errorMsg" style="margin-top:14px;">Add a destination and both dates first.</p>
+
+    <div class="sheet-actions" style="margin-top:16px;">
+      <button class="btn btn-cancel" id="cancelBtn">Cancel</button>
+      <button class="btn btn-save" id="saveBtn">Create checklist</button>
+    </div>
+  </div>
+</div>
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
+
+const STORAGE_KEY = 'flightline:trips';
+const PROFILE_KEY = 'flightline:profile';
+const PURPOSES = [
+  {id:'vacation', label:'Vacation'},
+  {id:'business', label:'Business'},
+  {id:'trekking', label:'Trekking'},
+  {id:'honeymoon', label:'Honeymoon'},
+  {id:'family', label:'Family'}
+];
+
+const RULES = [
+  // BEFORE
+  {id:'passport', phase:'before', title:'Passport valid 6+ months past return date', note:'Many countries deny entry with less validity remaining.', cond:t=>t.international},
+  {id:'visa', phase:'before', title:'Confirm visa requirements & apply if needed', cond:t=>t.international},
+  {id:'insurance', phase:'before', title:'Buy travel insurance', cond:()=>true},
+  {id:'esim', phase:'before', title:'Get an international SIM or eSIM', cond:t=>t.international},
+  {id:'bank', phase:'before', title:'Notify your bank & cards of travel dates', cond:t=>t.international},
+  {id:'currency', phase:'before', title:'Exchange currency or order a forex card', cond:t=>t.international},
+  {id:'maps', phase:'before', title:'Download offline maps for your destination', cond:()=>true},
+  {id:'airlineapp', phase:'before', title:"Download your airline's app & add booking", cond:()=>true},
+  {id:'baggage', phase:'before', title:'Check baggage allowance & restricted items', cond:()=>true},
+  {id:'transport', phase:'before', title:'Book airport transport (both ends)', cond:()=>true},
+  {id:'pack', phase:'before', title:'Pack clothing suited to destination weather', cond:()=>true},
+  {id:'adapter', phase:'before', title:'Carry a universal power adapter', cond:t=>t.international},
+  {id:'embassy', phase:'before', title:'Save your embassy/consulate contact details', cond:t=>t.international},
+  {id:'stay', phase:'before', title:'Confirm hotel/homestay booking details', cond:()=>true},
+  {id:'homecare', phase:'before', title:'Arrange care for plants, pets, or mail at home', cond:t=>t.durationDays>=4},
+  {id:'scandocs', phase:'before', title:'Scan or photograph passport, visa, insurance & tickets', cond:()=>true},
+  {id:'trekpermit', phase:'before', title:'Check trekking permits & altitude medication', cond:t=>t.purpose==='trekking'},
+  {id:'trekgear', phase:'before', title:'Pack trekking gear — boots, poles, layers', cond:t=>t.purpose==='trekking'},
+  {id:'bizdocs', phase:'before', title:'Prepare business documents, cards & formal wear', cond:t=>t.purpose==='business'},
+  {id:'bizadapter', phase:'before', title:'Check laptop/charger voltage compatibility', cond:t=>t.purpose==='business'},
+  {id:'honeymoon', phase:'before', title:'Confirm special requests with hotel', cond:t=>t.purpose==='honeymoon'},
+  {id:'kidsessentials', phase:'before', title:"Pack kids' essentials — snacks, meds, entertainment", cond:t=>t.withKids},
+  {id:'kidsdocs', phase:'before', title:"Check each child's passport/visa requirements", cond:t=>t.withKids && t.international},
+  {id:'groupshare', phase:'before', title:'Share itinerary & documents with co-travelers', cond:t=>t.travelers>1},
+  // DURING
+  {id:'checkinreturn', phase:'during', title:'Check in online for your return flight', cond:()=>true},
+  {id:'esimrecharge', phase:'during', title:'Recharge eSIM/data if running low', cond:t=>t.international},
+  {id:'receipts', phase:'during', title:"Keep receipts for anything you'll claim later", cond:()=>true},
+  {id:'hydrate', phase:'during', title:'Stay hydrated — long flights & hot climates', cond:()=>true},
+  {id:'disruptions', phase:'during', title:'Watch for local transport strikes or disruptions', cond:()=>true},
+  {id:'budget', phase:'during', title:'Track spending against your budget', cond:()=>true},
+  {id:'checkout', phase:'during', title:'Confirm hotel checkout time', cond:()=>true},
+  {id:'packnight', phase:'during', title:'Start packing the night before departure', cond:()=>true},
+  // AFTER
+  {id:'expenses', phase:'after', title:'Submit travel expenses', cond:t=>t.purpose==='business'},
+  {id:'photos', phase:'after', title:'Upload photos to cloud storage', cond:()=>true},
+  {id:'reviews', phase:'after', title:'Leave hotel & restaurant reviews', cond:()=>true},
+  {id:'vat', phase:'after', title:'Check VAT/tax refund eligibility', cond:t=>t.international},
+  {id:'laundry', phase:'after', title:'Wash luggage & clothes', cond:()=>true},
+  {id:'miles', phase:'after', title:'Redeem or log airline miles earned', cond:()=>true},
+  {id:'renewinsurance', phase:'after', title:'Renew travel insurance if it expires soon', cond:()=>true},
+];
+
+let trips = [];
+let activeTripId = null;
+let activePhase = 'before';
+let selectedPurpose = 'vacation';
+let intlOn = true;
+let kidsOn = false;
+let travelerCount = 1;
+let activeView = 'home';
+let profile = {name:''};
+let legacyDataPendingMigration = false;
+let cloudSyncTimer = null;
+
+function load(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    trips = raw ? JSON.parse(raw) : [];
+  }catch(e){ trips = []; }
+  trips.forEach(ensureTripTools);
+  try{ profile = {...profile, ...(JSON.parse(localStorage.getItem(PROFILE_KEY)) || {})}; }catch(e){}
+  legacyDataPendingMigration = Boolean(trips.length || profile.name);
+  if(trips.length){
+    activeTripId = trips[0].id;
+    activePhase = defaultPhaseFor(trips[0]);
+  }
+  render();
+}
+function save(){
+  if(!window.flightlineUser) return;
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = setTimeout(syncCloud, 300);
+}
+function saveProfile(){
+  save();
+}
+async function loadCloud(){
+  if(!window.flightlineUser) return;
+  try{
+    const uid = window.flightlineUser.id;
+    const { data: tripRows, error: tripsErr } = await window.supabase
+      .from('trips').select('id,data').eq('user_id', uid).order('updated_at', {ascending:false});
+    if(tripsErr) throw tripsErr;
+    const { data: profileRow, error: profileErr } = await window.supabase
+      .from('profiles').select('name').eq('user_id', uid).maybeSingle();
+    if(profileErr) throw profileErr;
+    const cloudTrips = (tripRows || []).map(r => ({...r.data, id:r.id}));
+    const cloudProfile = profileRow ? {name: profileRow.name} : {};
+    if(cloudTrips.length || cloudProfile.name){
+      trips = cloudTrips;
+      profile = {...profile, ...cloudProfile};
+      trips.forEach(ensureTripTools);
+    }else if(legacyDataPendingMigration){
+      await syncCloud();
+    }
+    activeTripId = trips[0]?.id || null;
+    if(activeTripId) activePhase = defaultPhaseFor(trips[0]);
+    render();
+  }catch(e){ console.error(e); alert('We could not load your cloud trips. Please try again.'); }
+}
+async function syncCloud(){
+  if(!window.flightlineUser) return;
+  try{
+    const uid = window.flightlineUser.id;
+    const { error: delErr } = await window.supabase.from('trips').delete().eq('user_id', uid);
+    if(delErr) throw delErr;
+    if(trips.length){
+      const rows = trips.map(t => { const {id, ...rest} = t; return { id: id || crypto.randomUUID(), user_id: uid, data: rest }; });
+      const { error: insErr } = await window.supabase.from('trips').insert(rows);
+      if(insErr) throw insErr;
+    }
+    const { error: profErr } = await window.supabase.from('profiles')
+      .upsert({ user_id: uid, name: profile.name || null, updated_at: new Date().toISOString() });
+    if(profErr) throw profErr;
+    if(legacyDataPendingMigration){
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(PROFILE_KEY);
+      legacyDataPendingMigration = false;
+    }
+  }catch(e){ console.error(e); alert('Your latest change could not be saved to the cloud.'); }
+}
+window.addEventListener('flightline:auth', event=>{
+  if(event.detail) loadCloud();
+  else { trips=[]; profile={name:''}; activeTripId=null; render(); }
+});
+
+function daysBetween(a,b){ return Math.round((b-a)/86400000); }
+function todayStr(){ return new Date().toISOString().slice(0,10); }
+
+function defaultPhaseFor(trip){
+  const today = todayStr();
+  if(today < trip.startDate) return 'before';
+  if(today > trip.endDate) return 'after';
+  return 'during';
+}
+
+function generateItems(trip){
+  return RULES.filter(r => r.cond(trip)).map(r => ({
+    id: r.id, phase: r.phase, title: r.title, note: r.note || '', done:false, custom:false,
+    priority:['passport','visa','insurance','transport','airlineapp','baggage'].includes(r.id)?'critical':'standard'
+  }));
+}
+
+function ensureTripTools(trip){
+  trip.items = Array.isArray(trip.items) ? trip.items : [];
+  trip.packing = Array.isArray(trip.packing) ? trip.packing : [];
+  trip.itinerary = Array.isArray(trip.itinerary) ? trip.itinerary : [];
+  trip.documents = Array.isArray(trip.documents) ? trip.documents : [];
+  trip.expenses = Array.isArray(trip.expenses) ? trip.expenses : [];
+  trip.travelersList = Array.isArray(trip.travelersList) ? trip.travelersList : [];
+  trip.budget = Number(trip.budget || 0);
+  trip.emergency = trip.emergency || {contact:'', phone:'', insurance:''};
+  trip.travelDay = trip.travelDay || {flight:'', terminal:'', transport:''};
+  trip.remindersOn = Boolean(trip.remindersOn);
+  trip.packing.forEach(p=>{
+    if(!trip.items.some(i=>i.id===p.id || i.title===p.title)) trip.items.push({id:p.id || 'packing'+Date.now()+p.title,phase:'packing',title:p.title,note:'Packing list',done:Boolean(p.done),custom:true,priority:'standard'});
+  });
+}
+
+function getActiveTrip(){ return trips.find(t => t.id === activeTripId) || null; }
+
+function flap(str){
+  return str.toUpperCase().split('').map(c => `<span class="flap">${c===' '?'&nbsp;':c}</span>`).join('');
+}
+
+function render(){
+  renderTabs();
+  renderBoard();
+  renderPhaseTabs();
+  renderList();
+  renderTrips();
+  renderTools();
+  renderProfile();
+}
+
+function tripStatus(trip){
+  const today = todayStr();
+  if(today < trip.startDate) return 'upcoming';
+  if(today > trip.endDate) return 'past';
+  return 'ongoing';
+}
+function renderTrips(){
+  const view = document.getElementById('tripsView');
+  const groups = [
+    {id:'ongoing', label:'Ongoing trips'},
+    {id:'upcoming', label:'Upcoming trips'},
+    {id:'past', label:'Past trips'}
+  ];
+  view.innerHTML = `<div class="page-heading"><h1>My trips</h1><p>Every journey, in one place.</p></div>` + groups.map(group=>{
+    const groupTrips = trips.filter(t=>tripStatus(t)===group.id).sort((a,b)=>group.id==='past' ? b.endDate.localeCompare(a.endDate) : a.startDate.localeCompare(b.startDate));
+    return `<section class="trip-section"><h2 class="section-title">${group.label} · ${groupTrips.length}</h2>${groupTrips.length ? groupTrips.map(t=>tripCard(t, group.id)).join('') : `<div class="empty-section">No ${group.label.toLowerCase()} yet.</div>`}</section>`;
+  }).join('');
+  view.querySelectorAll('[data-open-trip]').forEach(card=>card.addEventListener('click', ()=>{
+    activeTripId = card.dataset.openTrip;
+    activePhase = defaultPhaseFor(getActiveTrip());
+    setView('home');
+    render();
+  }));
+}
+function tripCard(trip, status){
+  const date = new Date(trip.startDate + 'T00:00:00');
+  const month = date.toLocaleDateString('en-US',{month:'short'});
+  const day = date.getDate();
+  const done = trip.items.filter(i=>i.done).length;
+  return `<article class="trip-card" data-open-trip="${trip.id}"><div class="trip-date">${month}<small>${day}</small></div><div class="trip-card-info"><div class="trip-card-title">${escapeHtml(trip.destination)}</div><div class="trip-card-meta">${formatDate(trip.startDate)} — ${formatDate(trip.endDate)} · ${done}/${trip.items.length} complete</div></div><span class="trip-status ${status==='past'?'past':status==='upcoming'?'upcoming':''}">${status}</span></article>`;
+}
+function renderProfile(){
+  const view = document.getElementById('profileView');
+  const name = profile.name || 'Traveler';
+  const initial = name.trim().charAt(0).toUpperCase() || 'T';
+  const upcoming = trips.filter(t=>tripStatus(t)==='upcoming').length;
+  const completed = trips.filter(t=>tripStatus(t)==='past').length;
+  view.innerHTML = `<div class="page-heading"><h1>Profile</h1><p>Your travel companion settings.</p></div>
+    <section class="profile-card"><div class="profile-avatar">${escapeHtml(initial)}</div><p class="profile-name">${escapeHtml(name)}</p><p class="profile-note">${window.flightlineUser ? `Cloud account: ${escapeHtml(window.flightlineUser.email)}` : 'Sign in to keep your trips in the cloud.'}</p><div class="profile-stat-row"><div class="profile-stat"><strong>${trips.length}</strong><span>Total trips</span></div><div class="profile-stat"><strong>${upcoming}</strong><span>Upcoming</span></div><div class="profile-stat"><strong>${completed}</strong><span>Completed</span></div></div></section>
+    <div class="setting-row"><div><span>Display name</span><small>${escapeHtml(name)}</small></div><button class="link-btn" id="editNameBtn">Edit</button></div>
+    <div class="setting-row"><div><span>Cloud storage</span><small>${window.flightlineUser ? 'Synced securely to your account' : 'Sign in required to save trips'}</small></div><button class="link-btn" id="accountBtn">${window.flightlineUser ? 'Sign out' : 'Sign in'}</button></div>`;
+  document.getElementById('editNameBtn').addEventListener('click', ()=>{
+    const result = window.prompt('What should we call you?', profile.name || '');
+    if(result !== null){ profile.name = result.trim().slice(0,40); saveProfile(); renderProfile(); }
+  });
+  document.getElementById('accountBtn').addEventListener('click', async ()=>{
+    try{
+      if(window.flightlineUser){ await window.FlightlineAuth.logout(); return; }
+      const email = prompt('Email address'); if(!email) return;
+      const password = prompt('Password (at least 8 characters)'); if(!password) return;
+      const mode = confirm('Press OK to sign in. Press Cancel to create a new account.');
+      if(mode) await window.FlightlineAuth.login(email,password); else await window.FlightlineAuth.signup(email,password);
+    }catch(error){ alert(error.message || 'We could not complete that request.'); }
+  });
+}
+
+function renderTools(){
+  const view = document.getElementById('toolsView');
+  const trip = getActiveTrip();
+  if(!trip){ view.innerHTML = `<div class="page-heading"><h1>Trip details</h1><p>Add a trip first to save its travel information.</p></div>`; return; }
+  ensureTripTools(trip);
+  const spent = trip.expenses.reduce((sum,e)=>sum + Number(e.amount || 0),0);
+  const remaining = trip.budget - spent;
+  const upcomingReminder = nextReminder(trip);
+  view.innerHTML = `<div class="page-heading"><h1>Trip details</h1><p>${escapeHtml(trip.destination)} · plans and information only.</p></div>
+    <section class="tool-hero"><strong>${tripStatus(trip)==='ongoing' ? 'Travel-day mode is active' : 'Your trip command centre'}</strong><p>${upcomingReminder}</p></section>
+    <section class="tool-card"><h2>Smart reminders</h2><p>${trip.remindersOn ? 'Reminder plan is on: 30, 14, 7, 2 and 1 day before departure, plus during and after-trip prompts.' : 'Set up timely prompts for important travel tasks.'}</p><div class="tool-actions"><button class="tool-btn" id="reminderBtn">${trip.remindersOn?'Reminders on':'Enable reminders'}</button><button class="tool-btn soft" id="testReminderBtn">Test alert</button></div></section>
+    <section class="tool-card"><h2>Travel-day mode</h2><p>${trip.travelDay.flight || trip.travelDay.terminal || trip.travelDay.transport ? `${escapeHtml(trip.travelDay.flight || 'Flight not set')} · ${escapeHtml(trip.travelDay.terminal || 'Terminal not set')} · ${escapeHtml(trip.travelDay.transport || 'Transport not set')}` : 'Save flight, terminal, and airport transport details.'}</p><div class="tool-actions"><button class="tool-btn" id="travelDayBtn">Set travel day</button></div></section>
+    <section class="tool-card"><h2>Itinerary & documents</h2><p>${trip.itinerary.length} plans · ${trip.documents.length} document notes</p><div class="tool-actions"><button class="tool-btn" id="itineraryBtn">Add plan</button><button class="tool-btn soft" id="documentBtn">Add document</button></div>${toolRows(trip.itinerary, 'itinerary')}${toolRows(trip.documents, 'documents')}</section>
+    <section class="tool-card"><h2>Budget & expenses</h2><div class="budget-amount">${trip.budget ? `${remaining.toFixed(0)} left` : 'No budget set'}</div><p>${trip.budget ? `Budget ${trip.budget.toFixed(0)} · spent ${spent.toFixed(0)}` : 'Set a budget, then track each expense.'}</p><div class="tool-actions"><button class="tool-btn" id="budgetBtn">Set budget</button><button class="tool-btn soft" id="expenseBtn">Add expense</button></div>${toolRows(trip.expenses.map(e=>({id:e.id,title:`${e.title} · ${Number(e.amount).toFixed(0)}`,note:''})), 'expenses')}</section>
+    <section class="tool-card"><h2>People & sharing</h2><p>${trip.travelersList.length ? `${trip.travelersList.length} traveler${trip.travelersList.length>1?'s':''} added locally.` : 'Keep names for your group and share the trip summary when needed.'}</p><div class="tool-actions"><button class="tool-btn" id="travelerBtn">Add traveler</button><button class="tool-btn soft" id="shareBtn">Share summary</button></div>${toolRows(trip.travelersList.map(n=>({id:n.id,title:n.name,note:n.role||'Traveler'})), 'travelers')}</section>
+    <section class="tool-card"><h2>Emergency information</h2><p>${trip.emergency.contact ? `${escapeHtml(trip.emergency.contact)} · ${escapeHtml(trip.emergency.phone || 'No phone')}` : 'Save an emergency contact and insurance helpline.'}</p><div class="tool-actions"><button class="tool-btn" id="emergencyBtn">Save details</button></div></section>
+    `;
+  bindToolEvents(trip);
+}
+function toolRows(rows, type){ return rows.length ? `<div class="tool-list">${rows.slice(-4).reverse().map(x=>`<div class="tool-row"><div><span>${escapeHtml(x.title || x.name || '')}</span>${x.note ? `<small>${escapeHtml(x.note)}</small>` : ''}</div>${type==='packing'?`<button class="link-btn" data-pack="${x.id}">${x.done?'Packed':'Pack'}</button>`:''}</div>`).join('')}</div>` : ''; }
+function nextReminder(trip){ const days = daysBetween(new Date(todayStr()),new Date(trip.startDate)); if(days>30) return 'First reminder: passport, visa and insurance checks 30 days before departure.'; if(days>0) return `${days} day${days===1?'':'s'} to departure — review unfinished priority items.`; if(tripStatus(trip)==='ongoing') return 'Today: check transport, documents and your return-flight plan.'; return 'Welcome back: finish your photos, laundry, expenses and reviews.'; }
+function bindToolEvents(trip){
+  document.querySelectorAll('[data-critical]').forEach(b=>b.addEventListener('click',()=>{ const i=trip.items.find(x=>x.id===b.dataset.critical); if(i){i.done=true;save();render();} }));
+  document.querySelectorAll('[data-pack]').forEach(b=>b.addEventListener('click',()=>{const i=trip.packing.find(x=>x.id===b.dataset.pack);i.done=!i.done;save();renderTools();}));
+  document.getElementById('reminderBtn').onclick=()=>{ trip.remindersOn=true; if('Notification' in window && Notification.permission==='default') Notification.requestPermission(); save(); renderTools(); };
+  document.getElementById('testReminderBtn').onclick=()=>{ if('Notification' in window && Notification.permission==='granted') new Notification('Flightline reminder',{body:'Review your important travel tasks for '+trip.destination}); else alert('Reminders are saved. Allow browser notifications to receive a test alert.'); };
+  document.getElementById('travelDayBtn').onclick=()=>{ trip.travelDay.flight=prompt('Flight number / time',trip.travelDay.flight)||trip.travelDay.flight; trip.travelDay.terminal=prompt('Terminal',trip.travelDay.terminal)||trip.travelDay.terminal; trip.travelDay.transport=prompt('Airport transport plan',trip.travelDay.transport)||trip.travelDay.transport;save();renderTools();};
+  document.getElementById('itineraryBtn').onclick=()=>addSimple(trip,'itinerary','Plan (e.g. Hotel check-in, 3 PM)');
+  document.getElementById('documentBtn').onclick=()=>addSimple(trip,'documents','Document note (e.g. Passport: stored in carry-on)');
+  document.getElementById('budgetBtn').onclick=()=>{const n=prompt('Trip budget (numbers only)',trip.budget||'');if(n!==null&&!isNaN(n)){trip.budget=Number(n);save();renderTools();}};
+  document.getElementById('expenseBtn').onclick=()=>{const title=prompt('Expense name');if(!title)return;const amount=prompt('Amount');if(amount===null||isNaN(amount))return;trip.expenses.push({id:'e'+Date.now(),title,amount:Number(amount)});save();renderTools();};
+  document.getElementById('travelerBtn').onclick=()=>{const name=prompt('Traveler name');if(name){trip.travelersList.push({id:'p'+Date.now(),name,role:'Traveler'});save();renderTools();}};
+  document.getElementById('shareBtn').onclick=()=>{const text=`${trip.destination} · ${formatDate(trip.startDate)}–${formatDate(trip.endDate)}\nTravelers: ${trip.travelersList.map(x=>x.name).join(', ') || 'Not added'}\nChecklist: ${trip.items.filter(x=>x.done).length}/${trip.items.length} complete`; if(navigator.share) navigator.share({title:'Flightline trip',text}); else if(navigator.clipboard) navigator.clipboard.writeText(text).then(()=>alert('Trip summary copied.')); else alert(text);};
+  document.getElementById('emergencyBtn').onclick=()=>{trip.emergency.contact=prompt('Emergency contact name',trip.emergency.contact)||trip.emergency.contact;trip.emergency.phone=prompt('Emergency contact phone',trip.emergency.phone)||trip.emergency.phone;trip.emergency.insurance=prompt('Insurance helpline',trip.emergency.insurance)||trip.emergency.insurance;save();renderTools();};
+}
+function addSimple(trip,key,label){const title=prompt(label);if(!title)return;trip[key].push({id:key+Date.now(),title,note:'',done:false});save();renderTools();}
+function addChecklistPackingTemplate(trip,type){const templates={international:['Passport','Universal adapter','Travel insurance','Forex card / cash'],beach:['Swimwear','Sunscreen','Sunglasses','Beach towel'],business:['Laptop and charger','Business cards','Formal outfit','Meeting documents'],trekking:['Trekking boots','Water bottle','Layers','First-aid kit'],family:['Kids medication','Snacks','Entertainment','Extra clothes']};const items=templates[(type||'').toLowerCase()]||templates.international;items.forEach(title=>{if(!trip.items.some(i=>i.title===title))trip.items.push({id:'pack'+Date.now()+title,phase:'packing',title,note:'Packing list',done:false,custom:true,priority:'standard'});});save();render();}
+function setView(view){
+  activeView = view;
+  document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active', el.id===view+'View'));
+  document.querySelectorAll('.nav-btn').forEach(el=>el.classList.toggle('active', el.dataset.view===view));
+  fabBtn.style.display = (view === 'profile' || view === 'tools') ? 'none' : 'flex';
+}
+
+function renderTabs(){
+  const el = document.getElementById('tripTabs');
+  if(!trips.length){ el.innerHTML=''; return; }
+  el.innerHTML = trips.map(t => `
+    <div class="trip-chip ${t.id===activeTripId?'active':''}" data-trip="${t.id}">${escapeHtml(t.destination)}</div>
+  `).join('') + `<div class="trip-chip add" id="addTripChip">+ New</div>`;
+  el.querySelectorAll('.trip-chip[data-trip]').forEach(chip=>{
+    chip.addEventListener('click', ()=>{
+      activeTripId = chip.dataset.trip;
+      activePhase = defaultPhaseFor(getActiveTrip());
+      render();
+    });
+  });
+  const addChip = document.getElementById('addTripChip');
+  if(addChip) addChip.addEventListener('click', openSheet);
+}
+
+function renderBoard(){
+  const wrap = document.getElementById('boardWrap');
+  const trip = getActiveTrip();
+  if(!trip){ wrap.innerHTML=''; return; }
+  const today = todayStr();
+  const daysOut = daysBetween(new Date(today), new Date(trip.startDate));
+  let countdownNum, countdownLbl;
+  if(today < trip.startDate){ countdownNum = daysOut; countdownLbl = 'Days to go'; }
+  else if(today <= trip.endDate){ countdownNum = 'ON'; countdownLbl = 'Trip in progress'; }
+  else { countdownNum = 'BACK'; countdownLbl = 'Trip completed'; }
+
+  const items = trip.items;
+  const done = items.filter(i=>i.done).length;
+  const pct = items.length ? Math.round(done/items.length*100) : 0;
+
+  wrap.innerHTML = `
+    <div class="board">
+      <div class="board-row">
+        <div class="flap-word">${flap(trip.destination.slice(0,16))}</div>
+        <div class="countdown"><div class="num mono">${countdownNum}</div><div class="lbl">${countdownLbl}</div></div>
+      </div>
+      <div class="board-sub">
+        <span>${formatDate(trip.startDate)} — ${formatDate(trip.endDate)}</span>
+        <span>${done}/${items.length} DONE</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+    </div>
+  `;
+}
+
+function formatDate(d){
+  const dt = new Date(d + 'T00:00:00');
+  return dt.toLocaleDateString('en-US', {day:'numeric', month:'short'});
+}
+
+function renderPhaseTabs(){
+  const wrap = document.getElementById('phaseWrap');
+  const trip = getActiveTrip();
+  if(!trip){ wrap.innerHTML=''; return; }
+  const phases = [
+    {id:'before', label:'Before'},
+    {id:'packing', label:'Packing'},
+    {id:'during', label:'During'},
+    {id:'after', label:'After'}
+  ];
+  wrap.innerHTML = `<div class="phase-tabs">` + phases.map(p=>{
+    const items = trip.items.filter(i=>i.phase===p.id);
+    const done = items.filter(i=>i.done).length;
+    return `<div class="phase-tab ${p.id===activePhase?'active':''}" data-phase="${p.id}">
+      ${p.label}<span class="count">${done}/${items.length}</span>
+      <div class="runway"></div>
+    </div>`;
+  }).join('') + `</div>`;
+  wrap.querySelectorAll('.phase-tab').forEach(tab=>{
+    tab.addEventListener('click', ()=>{ activePhase = tab.dataset.phase; render(); });
+  });
+}
+
+function renderList(){
+  const el = document.getElementById('list');
+  const trip = getActiveTrip();
+  if(!trip){
+    el.innerHTML = `
+      <div class="empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 13l7-2 5-8 2 1-3 8 6-1 2 2-7 3-2 6-2-1 1-6-6 2-3-3z"/></svg>
+        <h3>No trips yet</h3>
+        <p>Tap + to add a trip and get your personalized<br>before / during / after checklist.</p>
+      </div>`;
+    return;
+  }
+  const items = trip.items.filter(i=>i.phase===activePhase);
+  el.innerHTML = items.map(i => `
+    <div class="item ${i.done?'done':''}" data-phase="${i.phase}" data-item="${i.id}">
+      <div class="checkbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+      <div style="flex:1;">
+        <div class="item-title">${escapeHtml(i.title)}</div>
+        ${i.note ? `<div class="item-note">${escapeHtml(i.note)}</div>` : ''}
+        <div class="item-meta"><span class="task-tag ${i.priority==='critical'?'high':''}">${i.priority==='critical'?'important':i.phase}</span>${i.custom?'<span class="task-tag">personal</span>':''}</div>
+      </div>
+      ${i.custom ? `<button class="item-del" data-remove="${i.id}">&times;</button>` : ''}
+    </div>
+  `).join('') + (activePhase==='packing' ? `<div class="packing-actions"><button class="tool-btn" id="checklistTemplateBtn">Add packing template</button></div>` : '') + `
+    <div class="add-item-row">
+      <input type="text" id="customItemInput" placeholder="Add your own reminder…" maxlength="80">
+      <button type="button" id="addCustomBtn">+</button>
+    </div>
+  `;
+
+  el.querySelectorAll('.item').forEach(row=>{
+    row.addEventListener('click', (e)=>{
+      if(e.target.closest('.item-del')) return;
+      toggleItem(trip, row.dataset.item);
+    });
+  });
+  el.querySelectorAll('[data-remove]').forEach(btn=>{
+    btn.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      removeCustomItem(trip, btn.dataset.remove);
+    });
+  });
+  document.getElementById('addCustomBtn').addEventListener('click', ()=>addCustomItem(trip));
+  document.getElementById('customItemInput').addEventListener('keydown', (e)=>{
+    if(e.key === 'Enter') addCustomItem(trip);
+  });
+  const templateBtn = document.getElementById('checklistTemplateBtn');
+  if(templateBtn) templateBtn.addEventListener('click', ()=>{ const type=prompt('Template: international, beach, business, trekking, or family','international'); addChecklistPackingTemplate(trip,type); });
+}
+
+function toggleItem(trip, itemId){
+  const item = trip.items.find(i=>i.id===itemId);
+  if(!item) return;
+  item.done = !item.done;
+  save();
+  render();
+}
+
+function addCustomItem(trip){
+  const input = document.getElementById('customItemInput');
+  const val = input.value.trim();
+  if(!val) return;
+  trip.items.push({id:'custom'+Date.now(), phase:activePhase, title:val, note:'', done:false, custom:true,priority:'standard'});
+  save();
+  render();
+}
+
+function removeCustomItem(trip, itemId){
+  trip.items = trip.items.filter(i=>i.id!==itemId);
+  save();
+  render();
+}
+
+function escapeHtml(str){
+  const d = document.createElement('div');
+  d.textContent = str || '';
+  return d.innerHTML;
+}
+
+// ---- sheet ----
+const overlay = document.getElementById('overlay');
+const fabBtn = document.getElementById('fabBtn');
+const cancelBtn = document.getElementById('cancelBtn');
+const saveBtn = document.getElementById('saveBtn');
+const purposeChips = document.getElementById('purposeChips');
+const toggleIntl = document.getElementById('toggleIntl');
+const toggleKids = document.getElementById('toggleKids');
+const errorMsg = document.getElementById('errorMsg');
+
+document.querySelectorAll('.nav-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    setView(btn.dataset.view);
+    if(btn.dataset.view !== 'home') render();
+  });
+});
+
+function buildPurposeChips(){
+  purposeChips.innerHTML = PURPOSES.map(p=>`<button type="button" class="chip ${p.id===selectedPurpose?'active':''}" data-p="${p.id}">${p.label}</button>`).join('');
+  purposeChips.querySelectorAll('.chip').forEach(c=>{
+    c.addEventListener('click', ()=>{ selectedPurpose = c.dataset.p; buildPurposeChips(); });
+  });
+}
+
+function openSheet(){
+  if(!window.flightlineUser){
+    alert('Sign in from Profile before creating or changing trips. Your data will then be saved to your cloud account.');
+    setView('profile');
+    return;
+  }
+  document.getElementById('fDest').value='';
+  document.getElementById('fStart').value = todayStr();
+  document.getElementById('fEnd').value = todayStr();
+  selectedPurpose='vacation'; buildPurposeChips();
+  intlOn = true; toggleIntl.classList.add('on');
+  kidsOn = false; toggleKids.classList.remove('on');
+  travelerCount = 1; document.getElementById('travelerCount').textContent = '1';
+  errorMsg.style.display='none';
+  overlay.classList.add('open');
+}
+function closeSheet(){ overlay.classList.remove('open'); }
+
+fabBtn.addEventListener('click', openSheet);
+cancelBtn.addEventListener('click', closeSheet);
+overlay.addEventListener('click', (e)=>{ if(e.target===overlay) closeSheet(); });
+toggleIntl.addEventListener('click', ()=>{ intlOn=!intlOn; toggleIntl.classList.toggle('on', intlOn); });
+toggleKids.addEventListener('click', ()=>{ kidsOn=!kidsOn; toggleKids.classList.toggle('on', kidsOn); });
+document.getElementById('stepUp').addEventListener('click', ()=>{ travelerCount=Math.min(12,travelerCount+1); document.getElementById('travelerCount').textContent=travelerCount; });
+document.getElementById('stepDown').addEventListener('click', ()=>{ travelerCount=Math.max(1,travelerCount-1); document.getElementById('travelerCount').textContent=travelerCount; });
+
+saveBtn.addEventListener('click', ()=>{
+  const destination = document.getElementById('fDest').value.trim();
+  const startDate = document.getElementById('fStart').value;
+  const endDate = document.getElementById('fEnd').value;
+  if(!destination || !startDate || !endDate || endDate < startDate){
+    errorMsg.style.display='block';
+    return;
+  }
+  errorMsg.style.display='none';
+
+  const durationDays = daysBetween(new Date(startDate), new Date(endDate)) + 1;
+  const tripBase = {
+    id: 't'+Date.now(),
+    destination, startDate, endDate,
+    purpose: selectedPurpose,
+    international: intlOn,
+    withKids: kidsOn,
+    travelers: travelerCount,
+    durationDays
+  };
+  tripBase.items = generateItems(tripBase);
+  trips.unshift(tripBase);
+  activeTripId = tripBase.id;
+  activePhase = defaultPhaseFor(tripBase);
+  save();
+  render();
+  closeSheet();
+});
+
+load();
+</script>
+<script type="module" src="./auth.js"></script>
+</body>
+</html>
