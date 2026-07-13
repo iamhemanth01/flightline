@@ -1,0 +1,12 @@
+{
+  "name": "Flightline — Travel Companion",
+  "short_name": "Flightline",
+  "description": "Never forget anything before, during, or after your trip.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#12161B",
+  "theme_color": "#12161B",
+  "icons": []
+}
